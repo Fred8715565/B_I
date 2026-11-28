@@ -2223,7 +2223,7 @@
         const nick = 'Jogador ' + (ps.length + 1);
         if (supabaseReady) rpcAddLocalPlayer(code, nick);
         else W({ pl: { ['L' + Math.random().toString(36).slice(2, 7)]: pl(Math.max(...ps.map(e => e[1].seat)) + 1, me, nick) } });
-      });
+      };
       async function fresh(st) {
         if (supabaseReady) {
           try {
