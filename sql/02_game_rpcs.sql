@@ -1429,7 +1429,7 @@ REVOKE ALL ON FUNCTION public.kick_player(TEXT, UUID, TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.leave_jail(TEXT, UUID, TEXT) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.build_house(TEXT, UUID, INTEGER) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.sell_house(TEXT, UUID, INTEGER) FROM PUBLIC, anon;
-REVOKE ALL ON FUNCTION public.mortgage_property(TEXT, UUID, INTEGER) FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.mortgage_property(TEXT, UUID, INTEGER) FROM PUBLIC, anon;a
 REVOKE ALL ON FUNCTION public.unmortgage_property(TEXT, UUID, INTEGER) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.declare_bankruptcy(TEXT, UUID, TEXT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.roll_dice(TEXT, UUID) TO authenticated;

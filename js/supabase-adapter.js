@@ -466,7 +466,7 @@ export async function rpcRestartGame(code) {
     return data;
 }
 
-export { getSupabase, initAuth, getCurrentUser, getCurrentUserId, isAuthenticated };
+export { getSupabase, initAuth, getCurrentUser, getCurrentUserId, isAuthenticated, deepClone, mergeRecursive, docToSnap };
 
 export default {
     supabaseDB,

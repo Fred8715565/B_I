@@ -1,0 +1,19 @@
+{
+  "name": "banco-imobiliario-supabase",
+  "version": "1.0.0",
+  "description": "Jogo de tabuleiro multiplayer em tempo real, rodando em hospedagem estática (Vercel, Netlify, GitHub Pages) com backend no Supabase (Postgres + Realtime + Auth).",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "jsdom": "^31.0.1",
+    "vitest": "^5.1.2"
+  }
+}
