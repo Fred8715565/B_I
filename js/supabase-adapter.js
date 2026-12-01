@@ -22,7 +22,7 @@ function getSupabase() {
             throw new Error('Supabase não configurado. Preencha js/config.local.js');
         }
         supabase = createClient(SUPABASE_CONFIG.url, SUPABASE_CONFIG.anonKey, {
-            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
             realtime: { params: { eventsPerSecond: 10 } }
         });
     }

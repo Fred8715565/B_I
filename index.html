@@ -1986,14 +1986,14 @@
     <div id="toast" role="status"></div>
     <script type="module">
       import { SUPABASE_CONFIG } from './js/config.js';
-      import { supabaseDB, signInWithGoogle, signInAnonymously, getOrCreateProfile, updateProfileNick, initAuth, getCurrentUserId,
+      import { supabaseDB, signInWithGoogle, signInAnonymously, signOut, getOrCreateProfile, updateProfileNick, initAuth, getCurrentUserId,
           rpcCreateRoom, rpcJoinRoom, rpcLeaveRoom, rpcSetRoomConfig, rpcAddLocalPlayer, rpcStartGame, rpcRestartGame,
           rpcRollDice, rpcBuyProperty, rpcInvestProperty, rpcSetRent, rpcSkipTurn, rpcKickPlayer, rpcLeaveJail,
           rpcBuildHouse, rpcSellHouse, rpcMortgageProperty, rpcUnmortgageProperty, rpcDeclareBankruptcy } from './js/supabase-adapter.js';
       import { R$, esc, BASE, PC, AL, pos, lim, dflt, icost, rent, nxt, PAWN, HS, TW, CARDS, GC, IC, SQUARE_POSITIONS } from './js/config.js';
 
       const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-      const D={theme:'auto',anim:true,d3:true};let S={...D},nick='',me=null,DB=null,ADM=false,code='',R=null,unsub=null,aun=null,scr='login',prev='lobby',inv=location.hash.slice(1).toUpperCase();
+      const D={theme:'auto',anim:true,d3:true};let S={...D},nick='',me=null,DB=null,ADM=false,code='',R=null,unsub=null,aun=null,scr='login',prev='lobby',inv=(/^#[A-Z0-9]{4,8}$/i.test(location.hash)?location.hash.slice(1).toUpperCase():'');
       try{Object.assign(S,JSON.parse(localStorage.getItem('bi2-s')||'{}'));nick=localStorage.getItem('bi2-n')||''}catch(e){}
       const save=()=>{try{localStorage.setItem('bi2-s',JSON.stringify(S))}catch(e){}};
       function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2400)}
@@ -2027,6 +2027,12 @@
             ADM = profile.is_admin;
             DB = supabaseDB();
             supabaseReady = true;
+            // Se já existe apelido salvo, abre o menu após o retorno do Google.
+            if (nick) show('lobby');
+            // Remove tokens OAuth da barra de endereço depois que o Supabase processa a sessão.
+            if (location.hash.includes('access_token=') || location.hash.includes('refresh_token=')) {
+              history.replaceState(null, '', location.pathname + location.search);
+            }
           } catch (e) {
             console.warn('Supabase indisponível, usando modo offline:', e);
             me = me || 'G'+Math.random().toString(36).slice(2,10);
@@ -2086,7 +2092,21 @@
       $('#jc').onkeydown = e => { if (e.key == 'Enter') $('#jb').click() };
 
       /* Menu */
-      $('#out').onclick = () => show('login');
+      $('#out').innerHTML = '<b>Sair da conta</b><span>Encerrar sua sessão neste aparelho.</span>';
+      $('#out').onclick = async () => {
+        try {
+          if (supabaseReady) await signOut();
+          nick = '';
+          me = null;
+          try { localStorage.removeItem('bi2-n'); } catch (e) {}
+          unsub && unsub(); unsub = null; R = null; code = '';
+          location.hash = '';
+          show('login');
+          toast('Você saiu da sua conta.');
+        } catch (e) {
+          toast('Não foi possível sair da conta: ' + e.message);
+        }
+      };
       $('#cfg').onclick = () => show('settings');
       $('#gcfg').onclick = () => show('settings');
       $('#sback').onclick = () => show(prev == 'game' || prev == 'room' ? prev : 'lobby');
