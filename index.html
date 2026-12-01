@@ -2202,7 +2202,7 @@
           const t = R.st == 'lobby' ? 'room' : 'game';
           if (scr != 'settings' && scr != 'admin' && scr != t) show(t);
           R.st == 'lobby' ? room() : game();
-        }, () => leave('A conexão com a sala caiu.'));
+        }, (e) => leave('Falha ao conectar à sala: ' + (e?.message || 'erro desconhecido')));
       }
       function leave(m) {
         unsub && unsub(); unsub = null; R = null; code = ''; location.hash = ''; show('lobby');

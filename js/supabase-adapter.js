@@ -142,19 +142,24 @@ export function supabaseDB() {
 
                 onSnapshot: (callback, onError) => {
                     let cancelled = false;
+                    let channel = null;
 
                     const subscribe = async () => {
                         try {
-                            // Fetch inicial
-                            const { data: row } = await client
+                            // Busca inicial: não ignorar erros de RLS, tabela ou código.
+                            const { data: row, error } = await client
                                 .from('rooms')
                                 .select('data, version')
                                 .eq('code', code)
                                 .single();
-                            if (!cancelled) callback(docToSnap(code, row));
 
-                            // Escutar mudanças via Realtime
-                            const channel = client.channel(`room:${code}`, {
+                            if (error) throw new Error(`Falha ao consultar a sala ${code}: ${error.message} (${error.code || 'sem código'})`);
+                            if (cancelled) return;
+                            if (!row) throw new Error(`A sala ${code} não foi encontrada.`);
+                            callback(docToSnap(code, row));
+
+                            // Escutar mudanças via Realtime.
+                            channel = client.channel(`room:${code}`, {
                                 config: { broadcast: { self: true }, presence: { key: getCurrentUserId() } }
                             });
 
@@ -173,25 +178,27 @@ export function supabaseDB() {
                             });
 
                             await new Promise((resolve, reject) => {
-                                channel.subscribe((status) => {
+                                channel.subscribe((status, err) => {
                                     if (status === 'SUBSCRIBED') resolve();
-                                    else if (status === 'CHANNEL_ERROR' || status === 'CLOSED') reject(new Error(status));
+                                    else if (status === 'CHANNEL_ERROR' || status === 'CLOSED' || status === 'TIMED_OUT') {
+                                        const detail = err?.message || err?.reason || status;
+                                        reject(new Error(`Realtime da sala ${code}: ${status} — ${detail}`));
+                                    }
                                 });
                             });
 
-                            if (onError) channel.on('postgres_changes', { event: '*', schema: 'public', table: 'rooms', filter: `code=eq.${code}` }, () => {});
-
-                            return () => {
-                                cancelled = true;
-                                client.removeChannel(channel);
-                            };
+                            if (cancelled && channel) await client.removeChannel(channel);
                         } catch (e) {
-                            if (onError) onError(e);
+                            if (!cancelled && onError) onError(e);
+                            else if (!cancelled) console.error('Erro ao abrir sala:', e);
                         }
                     };
 
                     subscribe();
-                    return () => { cancelled = true; };
+                    return () => {
+                        cancelled = true;
+                        if (channel) client.removeChannel(channel);
+                    };
                 }
             };
         },
