@@ -294,44 +294,65 @@ export async function getOrCreateProfile(nick) {
     if (!uid) throw new Error('Não autenticado');
     const client = getSupabase();
 
-    // Tentar buscar perfil existente
-    const { data: existing } = await client
+    const { data: existing, error: selectError } = await client
         .from('profiles')
-        .select('nick, is_admin')
+        .select('*')
         .eq('id', uid)
-        .single();
+        .maybeSingle();
+    if (selectError) throw selectError;
+    if (existing) return existing;
 
-    if (existing) {
-        return { nick: existing.nick, is_admin: existing.is_admin };
-    }
-
-    // Criar perfil
     if (!nick || nick.length < 2 || nick.length > 14) {
         throw new Error('Apelido deve ter 2 a 14 letras');
     }
-
-    const { error } = await client
+    const { data, error } = await client
         .from('profiles')
         .insert({ id: uid, nick })
-        .select('nick, is_admin')
+        .select('*')
         .single();
-
     if (error) throw error;
-    return { nick, is_admin: false };
+    return data;
 }
 
 export async function updateProfileNick(nick) {
+    return updateProfileDetails({ nick });
+}
+
+export async function updateProfileDetails(details = {}) {
     const uid = getCurrentUserId();
     if (!uid) throw new Error('Não autenticado');
-    if (!nick || nick.length < 2 || nick.length > 14) {
-        throw new Error('Apelido deve ter 2 a 14 letras');
+    const patch = {};
+    if (details.nick !== undefined) {
+        const nick = String(details.nick || '').trim();
+        if (nick.length < 2 || nick.length > 14) throw new Error('Nome/apelido deve ter 2 a 14 caracteres');
+        patch.nick = nick;
     }
-    const client = getSupabase();
-    const { error } = await client
-        .from('profiles')
-        .update({ nick })
-        .eq('id', uid);
+    if (details.gender !== undefined) patch.gender = details.gender || null;
+    if (details.age !== undefined) patch.age = details.age === '' ? null : details.age;
+    if (details.city !== undefined) patch.city = String(details.city || '').trim() || null;
+    if (details.bio !== undefined) patch.bio = String(details.bio || '').trim() || null;
+    if (details.avatar_url !== undefined) patch.avatar_url = details.avatar_url || null;
+    if (!Object.keys(patch).length) return;
+    const { error } = await getSupabase().from('profiles').update(patch).eq('id', uid);
     if (error) throw error;
+}
+
+export async function uploadProfileAvatar(file) {
+    const uid = getCurrentUserId();
+    if (!uid) throw new Error('Não autenticado');
+    if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        throw new Error('Formato de foto inválido. Use JPG, PNG ou WebP.');
+    }
+    if (file.size > 3 * 1024 * 1024) throw new Error('A foto deve ter no máximo 3 MB.');
+    const client = getSupabase();
+    const { error } = await client.storage.from('avatars').upload(`${uid}/avatar`, file, {
+        upsert: true,
+        contentType: file.type,
+        cacheControl: '3600'
+    });
+    if (error) throw error;
+    const { data } = client.storage.from('avatars').getPublicUrl(`${uid}/avatar`);
+    return data.publicUrl + `?v=${Date.now()}`;
 }
 
 /* ===== RPCs DE JOGO (Fase 3) ===== */
@@ -477,6 +498,8 @@ export default {
     signOut,
     getOrCreateProfile,
     updateProfileNick,
+    updateProfileDetails,
+    uploadProfileAvatar,
     initAuth,
     getCurrentUser,
     getCurrentUserId,

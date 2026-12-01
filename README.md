@@ -26,7 +26,7 @@ banco-imobiliario/
 ### 2. Executar Schema SQL
 No painel do Supabase: **SQL Editor** → **New Query** → cole o conteúdo de `sql/01_schema.sql` → **Run**.
 
-Depois execute `sql/02_game_rpcs.sql` e `sql/03_prison_rules.sql` no SQL Editor para instalar/atualizar as regras do jogo e da prisão.
+Depois execute `sql/02_game_rpcs.sql`, `sql/03_prison_rules.sql` e `sql/04_profile.sql` no SQL Editor para instalar/atualizar as regras do jogo, da prisão e os campos/fotos de perfil.
 
 > Isso cria: tabelas `profiles` e `rooms`, políticas RLS, funções RPC (`merge_room_data`, `create_room`, `join_room`, `leave_room`, `set_room_config`, `add_local_player`, `start_game`, `restart_game`), trigger `updated_at`, trigger de criação de perfil no cadastro.
 
@@ -131,6 +131,12 @@ No painel da hospedagem (Vercel/Netlify), adicione:
 - `SUPABASE_ANON_KEY` = `sua-anon-key`
 
 E ajuste `js/config.js` para ler de `import.meta.env` ou `window.ENV`.
+
+## 👤 Perfil do jogador
+- Abra **Meu perfil** no menu principal.
+- É possível alterar apelido, foto (JPG/PNG/WebP até 3 MB), sexo opcional, idade, cidade e descrição.
+- As fotos são armazenadas no bucket público `avatars`; cada usuário só pode enviar/substituir arquivos dentro da própria pasta.
+- Para ativar os novos campos e o armazenamento de fotos, execute `sql/04_profile.sql` uma vez no Supabase SQL Editor.
 
 ## 🐛 Troubleshooting
 

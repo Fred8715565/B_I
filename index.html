@@ -820,6 +820,19 @@
           transition: none !important;
         }
       }
+
+      /* Perfil do jogador */
+      .profile-wrap { max-width: 680px; padding-top: 6vh; }
+      .profile-avatar { width: 116px; height: 116px; border-radius: 50%; object-fit: cover; display:grid; place-items:center; margin: 8px auto 14px; border: 3px solid var(--ln); background:rgba(90,75,255,.18); font-size:3rem; overflow:hidden; }
+      .profile-avatar img { width:100%; height:100%; object-fit:cover; }
+      .profile-actions { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; }
+      .profile-form { display:grid; grid-template-columns:1fr 1fr; gap:4px 14px; }
+      .profile-form .full { grid-column:1 / -1; }
+      .profile-form input, .profile-form select, .profile-form textarea { width:100%; padding:12px 14px; border-radius:12px; border:2px solid var(--ln); background:var(--g); color:var(--t); font:inherit; }
+      .profile-form textarea { min-height:96px; resize:vertical; }
+      .profile-form select option { color:#17152d; }
+      .profile-note { text-align:center; color:var(--m); font-size:.88rem; }
+      @media(max-width:560px) { .profile-form { grid-template-columns:1fr; } .profile-form .full { grid-column:auto; } }
     </style>
     <link
       rel="stylesheet"
@@ -1835,6 +1848,9 @@
           <button class="big hero" id="mk">
             <b>Criar sala</b><span>Crie uma sala e convide seus amigos pelo código.</span>
           </button>
+          <button class="big gc" id="profileBtn">
+            <b>Meu perfil</b><span>Foto, nome, sexo e informações pessoais.</span>
+          </button>
           <button class="big gc" id="cfg">
             <b>Configurações</b><span>Tema, efeitos 3D e animações.</span>
           </button>
@@ -1902,6 +1918,7 @@
       <div class="wrap">
         <div class="bar">
           <button class="ghost" id="gm">Sala</button
+          ><button class="ghost" id="profileGame">Meu perfil</button
           ><button class="ghost" id="gcfg">Configurações</button>
         </div>
         <div class="gm">
@@ -1969,6 +1986,31 @@
       </div>
     </section>
 
+    <section class="scr" id="profile">
+      <div class="wrap profile-wrap">
+        <div class="card gc">
+          <h1 class="wm">Meu perfil</h1>
+          <p class="lead">Personalize como seus amigos veem você no Banco Imobiliário.</p>
+          <div class="profile-avatar" id="profileAvatar" aria-label="Foto de perfil">👤</div>
+          <input id="profilePhoto" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+          <div class="profile-actions">
+            <button class="ghost" id="choosePhoto" type="button">Escolher foto</button>
+            <button class="ghost" id="removePhoto" type="button">Remover foto</button>
+          </div>
+          <p class="profile-note">JPG, PNG ou WebP · máximo de 3 MB.</p>
+          <div class="profile-form">
+            <div class="full"><label for="profileName">Nome / apelido *</label><input id="profileName" type="text" maxlength="14" autocomplete="nickname" placeholder="Como quer aparecer no jogo" /></div>
+            <div><label for="profileGender">Sexo</label><select id="profileGender"><option value="">Prefiro não informar</option><option value="Feminino">Feminino</option><option value="Masculino">Masculino</option><option value="Não binário">Não binário</option><option value="Outro">Outro</option></select></div>
+            <div><label for="profileAge">Idade (opcional)</label><input id="profileAge" type="number" min="13" max="120" placeholder="Sua idade" /></div>
+            <div class="full"><label for="profileCity">Cidade (opcional)</label><input id="profileCity" type="text" maxlength="60" placeholder="Sua cidade" /></div>
+            <div class="full"><label for="profileBio">Sobre mim (opcional)</label><textarea id="profileBio" maxlength="180" placeholder="Conte um pouco sobre você..."></textarea></div>
+          </div>
+          <p id="profileError" class="err" role="alert"></p>
+          <div class="sa"><button class="ghost" id="profileBack" type="button">Voltar</button><button class="pri" id="saveProfile" type="button">Salvar perfil</button></div>
+        </div>
+      </div>
+    </section>
+
     <section class="scr" id="admin">
       <div class="wrap set">
         <h1 class="wm">Painel do administrador</h1>
@@ -1987,15 +2029,15 @@
     <div id="toast" role="status"></div>
     <script type="module">
       import { SUPABASE_CONFIG } from './js/config.js';
-      import { supabaseDB, signInWithGoogle, signInAnonymously, signOut, getOrCreateProfile, updateProfileNick, initAuth, getCurrentUserId,
+      import { supabaseDB, signInWithGoogle, signInAnonymously, signOut, getOrCreateProfile, updateProfileNick, updateProfileDetails, uploadProfileAvatar, initAuth, getCurrentUserId,
           rpcCreateRoom, rpcJoinRoom, rpcLeaveRoom, rpcSetRoomConfig, rpcAddLocalPlayer, rpcStartGame, rpcRestartGame,
           rpcRollDice, rpcBuyProperty, rpcInvestProperty, rpcSetRent, rpcSkipTurn, rpcKickPlayer, rpcLeaveJail,
           rpcBuildHouse, rpcSellHouse, rpcMortgageProperty, rpcUnmortgageProperty, rpcDeclareBankruptcy } from './js/supabase-adapter.js';
       import { R$, esc, BASE, PC, AL, pos, lim, dflt, icost, rent, nxt, PAWN, HS, TW, CARDS, GC, IC, SQUARE_POSITIONS } from './js/config.js';
 
       const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-      const D={theme:'auto',anim:true,d3:true};let S={...D},nick='',me=null,DB=null,ADM=false,code='',R=null,unsub=null,aun=null,scr='login',prev='lobby',inv=(/^#[A-Z0-9]{4,8}$/i.test(location.hash)?location.hash.slice(1).toUpperCase():'');
-      try{Object.assign(S,JSON.parse(localStorage.getItem('bi2-s')||'{}'));nick=localStorage.getItem('bi2-n')||''}catch(e){}
+      const D={theme:'auto',anim:true,d3:true};let S={...D},nick='',me=null,DB=null,ADM=false,code='',R=null,unsub=null,aun=null,scr='login',prev='lobby',profileData={},pendingProfilePhoto=null,inv=(/^#[A-Z0-9]{4,8}$/i.test(location.hash)?location.hash.slice(1).toUpperCase():'');
+      try{Object.assign(S,JSON.parse(localStorage.getItem('bi2-s')||'{}'));nick=localStorage.getItem('bi2-n')||'';profileData=JSON.parse(localStorage.getItem('bi2-profile')||'{}')}catch(e){}
       const save=()=>{try{localStorage.setItem('bi2-s',JSON.stringify(S))}catch(e){}};
       function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2400)}
       function look(){const r=document.documentElement;S.theme=='auto'?r.removeAttribute('data-theme'):r.setAttribute('data-theme',S.theme);r.style.setProperty('--rx',S.d3?(innerWidth<640?'18deg':'26deg'):'0deg');r.classList.toggle('n3',!S.d3)}
@@ -2017,15 +2059,17 @@
             await initAuth();
             me = getCurrentUserId();
             // Buscar/criar perfil
-            let profile = { nick: '', is_admin: false };
+            let profile = { nick: '', is_admin: false, gender: '', age: null, city: '', bio: '', avatar_url: '' };
             if (nick) {
               profile = await getOrCreateProfile(nick);
               nick = profile.nick;
             } else {
-              const { data: existing } = await (await import('./js/supabase-adapter.js')).getSupabase().from('profiles').select('nick,is_admin').eq('id', me).single();
+              const { data: existing, error: profileError } = await (await import('./js/supabase-adapter.js')).getSupabase().from('profiles').select('*').eq('id', me).single();
+              if (profileError && profileError.code !== 'PGRST116') throw profileError;
               if (existing) { profile = existing; nick = profile.nick; }
             }
             ADM = profile.is_admin;
+            profileData = { ...profile };
             DB = supabaseDB();
             supabaseReady = true;
             // Se já existe apelido salvo, abre o menu após o retorno do Google.
@@ -2108,6 +2152,54 @@
         } catch (e) {
           toast('Não foi possível sair da conta: ' + e.message);
         }
+      };
+      $('#profileBtn').onclick = () => { fillProfileForm(); show('profile'); };
+      $('#profileGame').onclick = () => { fillProfileForm(); show('profile'); };
+      $('#profileBack').onclick = () => show(prev === 'profile' ? 'lobby' : prev);
+      $('#choosePhoto').onclick = () => $('#profilePhoto').click();
+      $('#profilePhoto').onchange = () => {
+        const file = $('#profilePhoto').files?.[0];
+        if (!file) return;
+        if (!['image/jpeg','image/png','image/webp'].includes(file.type)) { toast('Escolha uma imagem JPG, PNG ou WebP.'); $('#profilePhoto').value=''; return; }
+        if (file.size > 3 * 1024 * 1024) { toast('A foto deve ter no máximo 3 MB.'); $('#profilePhoto').value=''; return; }
+        pendingProfilePhoto = file;
+        const reader = new FileReader(); reader.onload = () => renderProfileAvatar(String(reader.result)); reader.readAsDataURL(file);
+      };
+      $('#removePhoto').onclick = () => { pendingProfilePhoto = null; $('#profilePhoto').value=''; profileData.avatar_url=''; renderProfileAvatar(''); };
+      function renderProfileAvatar(src) { const box=$('#profileAvatar'); box.innerHTML = src ? '<img alt="Foto de perfil" src="'+esc(src)+'">' : '👤'; }
+      function fillProfileForm() {
+        $('#profileName').value = profileData.nick || nick || '';
+        $('#profileGender').value = profileData.gender || '';
+        $('#profileAge').value = profileData.age || '';
+        $('#profileCity').value = profileData.city || '';
+        $('#profileBio').value = profileData.bio || '';
+        $('#profileError').textContent=''; pendingProfilePhoto=null; $('#profilePhoto').value='';
+        renderProfileAvatar(profileData.avatar_url || '');
+      }
+      $('#saveProfile').onclick = async () => {
+        const name=$('#profileName').value.trim(), ageRaw=$('#profileAge').value.trim();
+        if (name.length < 2 || name.length > 14) { $('#profileError').textContent='O nome/apelido precisa ter de 2 a 14 caracteres.'; return; }
+        const age=ageRaw ? Number(ageRaw) : null;
+        if (ageRaw && (!Number.isInteger(age) || age < 13 || age > 120)) { $('#profileError').textContent='Informe uma idade entre 13 e 120 anos ou deixe em branco.'; return; }
+        const details={ nick:name, gender:$('#profileGender').value, age, city:$('#profileCity').value.trim(), bio:$('#profileBio').value.trim() };
+        const btn=$('#saveProfile'); btn.disabled=true; btn.textContent='Salvando...'; $('#profileError').textContent='';
+        try {
+          if (supabaseReady) {
+            if (pendingProfilePhoto) details.avatar_url = await uploadProfileAvatar(pendingProfilePhoto);
+            else if (!profileData.avatar_url) details.avatar_url = null;
+            await updateProfileDetails(details);
+          } else {
+            if (pendingProfilePhoto) details.avatar_url = await new Promise((resolve,reject)=>{ const r=new FileReader(); r.onload=()=>resolve(String(r.result)); r.onerror=reject; r.readAsDataURL(pendingProfilePhoto); });
+            else details.avatar_url = profileData.avatar_url || '';
+            localStorage.setItem('bi2-profile',JSON.stringify(details));
+          }
+          profileData={...profileData,...details}; nick=name;
+          try { localStorage.setItem('bi2-n',nick); if (!supabaseReady) localStorage.setItem('bi2-profile',JSON.stringify(profileData)); } catch(e) {}
+          if (R && me && R.pl?.[me]) await W({pl:{[me]:{n:nick}}});
+          pendingProfilePhoto=null; $('#profilePhoto').value='';
+          toast('Perfil salvo com sucesso!'); show(prev === 'profile' ? 'lobby' : prev);
+        } catch(e) { $('#profileError').textContent='Não foi possível salvar: '+(e.message || 'erro desconhecido'); }
+        finally { btn.disabled=false; btn.textContent='Salvar perfil'; }
       };
       $('#cfg').onclick = () => show('settings');
       $('#gcfg').onclick = () => show('settings');
