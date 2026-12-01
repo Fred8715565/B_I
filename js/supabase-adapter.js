@@ -144,25 +144,27 @@ export function supabaseDB() {
                     let cancelled = false;
                     let channel = null;
 
+                    const reportError = (error) => {
+                        if (cancelled) return;
+                        console.error(`Erro ao acompanhar a sala ${code}:`, error);
+                        if (onError) onError(error instanceof Error ? error : new Error(String(error)));
+                    };
+
                     const subscribe = async () => {
                         try {
-                            // Busca inicial: não ignorar erros de RLS, tabela ou código.
-                            const { data: row, error } = await client
+                            // Carrega o estado inicial e não esconde erros de RLS/permissão.
+                            const { data: row, error: fetchError } = await client
                                 .from('rooms')
                                 .select('data, version')
                                 .eq('code', code)
-                                .single();
-
-                            if (error) throw new Error(`Falha ao consultar a sala ${code}: ${error.message} (${error.code || 'sem código'})`);
+                                .maybeSingle();
+                            if (fetchError) throw fetchError;
                             if (cancelled) return;
-                            if (!row) throw new Error(`A sala ${code} não foi encontrada.`);
+                            if (!row) throw new Error('Sala não encontrada. Confira o código e se a função join_room foi executada.');
                             callback(docToSnap(code, row));
 
-                            // Escutar mudanças via Realtime.
-                            channel = client.channel(`room:${code}`, {
-                                config: { broadcast: { self: true }, presence: { key: getCurrentUserId() } }
-                            });
-
+                            // Escuta atualizações da sala. Mantém o canal para poder removê-lo ao sair.
+                            channel = client.channel(`room:${code}`);
                             channel.on('postgres_changes', {
                                 event: '*',
                                 schema: 'public',
@@ -170,27 +172,20 @@ export function supabaseDB() {
                                 filter: `code=eq.${code}`
                             }, (payload) => {
                                 if (cancelled) return;
-                                if (payload.eventType === 'DELETE') {
-                                    callback(docToSnap(code, null));
-                                } else {
-                                    callback(docToSnap(code, payload.new));
+                                if (payload.eventType === 'DELETE') callback(docToSnap(code, null));
+                                else if (payload.new) callback(docToSnap(code, payload.new));
+                            });
+
+                            channel.subscribe((status, error) => {
+                                if (cancelled) return;
+                                if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                                    reportError(error || new Error(`Realtime retornou ${status}. Verifique Database > Replication e as políticas SELECT da tabela rooms.`));
+                                } else if (status === 'CLOSED') {
+                                    reportError(new Error('Canal Realtime fechado inesperadamente.'));
                                 }
                             });
-
-                            await new Promise((resolve, reject) => {
-                                channel.subscribe((status, err) => {
-                                    if (status === 'SUBSCRIBED') resolve();
-                                    else if (status === 'CHANNEL_ERROR' || status === 'CLOSED' || status === 'TIMED_OUT') {
-                                        const detail = err?.message || err?.reason || status;
-                                        reject(new Error(`Realtime da sala ${code}: ${status} — ${detail}`));
-                                    }
-                                });
-                            });
-
-                            if (cancelled && channel) await client.removeChannel(channel);
-                        } catch (e) {
-                            if (!cancelled && onError) onError(e);
-                            else if (!cancelled) console.error('Erro ao abrir sala:', e);
+                        } catch (error) {
+                            reportError(error);
                         }
                     };
 
