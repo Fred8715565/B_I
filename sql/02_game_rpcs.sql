@@ -493,10 +493,24 @@ BEGIN
     INTO v_cur_player;
     IF v_cur_player.is_bankrupt THEN RAISE EXCEPTION 'player_bankrupt' USING ERRCODE = 'P0012'; END IF;
 
-    -- Prisão: perde a vez
+    -- Prisão: cada vez do jogador conta como uma rodada cumprida.
+    -- Na terceira rodada ele é liberado automaticamente; não se movimenta nesse turno.
     IF v_cur_player.in_jail THEN
-        v_lg := v_lg || to_jsonb(v_cur_player.name || ' está na Prisão e perde a vez.');
-        v_ph := 'roll'; -- fase passa para próximo
+        DECLARE
+            v_jail_turns INT;
+        BEGIN
+            v_jail_turns := COALESCE((v_data->'pl'->v_cur_pid->>'jail_turns')::int, 0) + 1;
+            v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'jail_turns'], to_jsonb(v_jail_turns));
+            v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'sk'], '0');
+            IF v_jail_turns >= 3 THEN
+                v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'in_jail'], 'false');
+                v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'jail_turns'], '0');
+                v_lg := v_lg || to_jsonb(v_cur_player.name || ' cumpriu 3 rodadas e saiu da Prisão.');
+            ELSE
+                v_lg := v_lg || to_jsonb(v_cur_player.name || ' continua preso (' || v_jail_turns || '/3 rodadas).');
+            END IF;
+        END;
+        v_ph := 'roll';
         v_doubles_count := 0;
         v_die1 := (v_data->'ev'->>'a')::int;
         v_die2 := (v_data->'ev'->>'b')::int;
@@ -526,7 +540,10 @@ BEGIN
             -- Vai para prisão
             v_new_pos := 10;
             v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'p'], '10');
-            v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'sk'], '1');
+            v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'sk'], '0');
+            v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'in_jail'], 'true');
+            v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'jail_turns'], '0');
+
             v_lg := v_lg || to_jsonb(v_cur_player.name || ' tirou 3 dobrados seguidos! Vai para a Prisão.');
             v_ph := 'roll'; -- próximo jogador
         ELSE
@@ -580,7 +597,10 @@ BEGIN
             -- Prisão (G - Vá para a Prisão)
             ELSIF v_square.type = 'go_to_jail' THEN
                 v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'p'], '10');
-                v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'sk'], '1');
+                v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'sk'], '0');
+                v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'in_jail'], 'true');
+                v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'jail_turns'], '0');
+
                 v_lg := v_lg || to_jsonb(v_cur_player.name || ' foi para a Prisão.');
                 v_ph := 'roll';
 
@@ -596,7 +616,10 @@ BEGIN
                     v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'm'], to_jsonb(v_new_money));
                 ELSIF v_card.effect_type = 'jail' THEN
                     v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'p'], '10');
-                    v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'sk'], '1');
+                    v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'sk'], '0');
+                    v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'in_jail'], 'true');
+                    v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'jail_turns'], '0');
+
                     v_ph := 'roll';
                 ELSIF v_card.effect_type = 'money' THEN
                     v_new_money := (v_pl->v_cur_pid->>'m')::int + (v_card.effect_data->>'amount')::int;
@@ -982,7 +1005,7 @@ DECLARE
     v_data JSONB;
     v_cur_pid TEXT;
     v_cur_player RECORD;
-    v_fine INT := 500;
+    v_fine INT;
     v_money INT;
     v_patch JSONB := '{"pl":{}}';
     v_lg JSONB := '[]';
@@ -991,6 +1014,8 @@ BEGIN
     v_room := _lock_room(p_code);
     v_data := v_room.data;
     v_patch := jsonb_build_object('pl', v_data->'pl');
+    -- A fiança acompanha o salário configurado na sala.
+    v_fine := GREATEST(0, COALESCE((v_data->'cfg'->>'salary')::int, 2000));
 
     v_cur_pid := v_data->'ord'->>(v_data->>'t')::int;
     IF NOT _is_player_owner(v_data, p_player_id, v_cur_pid) THEN
@@ -1014,6 +1039,7 @@ BEGIN
             v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'm'], to_jsonb(v_money - v_fine));
             v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'sk'], '0');
             v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'in_jail'], 'false');
+            v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'jail_turns'], '0');
             v_lg := v_lg || to_jsonb(v_cur_player.name || ' pagou fiança de ' || v_fine || ' e saiu da Prisão.');
 
         WHEN 'use_card' THEN
@@ -1023,6 +1049,7 @@ BEGIN
             v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'jail_cards'], to_jsonb(COALESCE((v_data->'pl'->v_cur_pid->>'jail_cards')::int, 0) - 1));
             v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'sk'], '0');
             v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'in_jail'], 'false');
+            v_patch := jsonb_set(v_patch, ARRAY['pl', v_cur_pid, 'jail_turns'], '0');
             v_lg := v_lg || to_jsonb(v_cur_player.name || ' usou carta "Saia da Prisão".');
 
         WHEN 'roll_doubles' THEN

@@ -26,6 +26,8 @@ banco-imobiliario/
 ### 2. Executar Schema SQL
 No painel do Supabase: **SQL Editor** → **New Query** → cole o conteúdo de `sql/01_schema.sql` → **Run**.
 
+Depois execute `sql/02_game_rpcs.sql` e `sql/03_prison_rules.sql` no SQL Editor para instalar/atualizar as regras do jogo e da prisão.
+
 > Isso cria: tabelas `profiles` e `rooms`, políticas RLS, funções RPC (`merge_room_data`, `create_room`, `join_room`, `leave_room`, `set_room_config`, `add_local_player`, `start_game`, `restart_game`), trigger `updated_at`, trigger de criação de perfil no cadastro.
 
 ### 3. Habilitar Realtime
@@ -113,7 +115,7 @@ Se `SUPABASE_CONFIG.url` vazio → usa `mockDB()` em memória (localStorage para
 - Aluguel: dono define slider 50 até `ceil(preço × 0,6 / 50) × 50`, passo 50
 - Investir (sua vez): custa `ceil(preço / 20) × 10` → dobra aluguel (casinha/prédio)
 - Falência: vende imóveis ao banco por 50%, credor recebe só o que devedor tinha
-- Prisão: perde 1 vez; Sorte/Revés: 8 cartas
+- Prisão: paga R$ 500 para sair ou cumpre 3 rodadas; Sorte/Revés: 8 cartas
 - Max 6 jogadores/sala; jogador local (mesmo aparelho) = chave `L...` com `o` do host
 
 ## 🛡️ Segurança (Fase 3 - Próxima)
@@ -143,3 +145,6 @@ E ajuste `js/config.js` para ler de `import.meta.env` ou `window.ENV`.
 
 ## 📄 Licença
 MIT - Use livremente para aprender, modificar, jogar com amigos.
+
+### Regra da fiança
+A fiança para sair da prisão é igual ao salário configurado na sala: salário de R$ 1.000 gera fiança de R$ 1.000; salário de R$ 2.000 gera fiança de R$ 2.000; salário de R$ 3.000 gera fiança de R$ 3.000. O jogador também pode optar por cumprir três rodadas na prisão.

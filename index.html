@@ -1820,9 +1820,6 @@
         <h1 class="wm">Banco Imobiliário</h1>
         <p id="hi" class="lead"></p>
         <div class="menu">
-          <button class="big hero" id="mk">
-            <b>Criar sala</b><span>Gere um link e convide seus amigos.</span>
-          </button>
           <div class="big gc jr">
             <b>Entrar com código</b>
             <div>
@@ -1835,6 +1832,9 @@
               /><button class="pri" id="jb">Entrar</button>
             </div>
           </div>
+          <button class="big hero" id="mk">
+            <b>Criar sala</b><span>Crie uma sala e convide seus amigos pelo código.</span>
+          </button>
           <button class="big gc" id="cfg">
             <b>Configurações</b><span>Tema, efeitos 3D e animações.</span>
           </button>
@@ -1858,15 +1858,6 @@
           <div class="room-code-box" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;margin:14px 0 18px;border:1px solid var(--ln);border-radius:16px;background:rgba(83,104,255,.16)">
             <div><small style="display:block;color:var(--m);font-weight:700;letter-spacing:.08em;text-transform:uppercase">Código da sala</small><strong id="rc" style="display:block;font-size:clamp(2rem,7vw,3rem);line-height:1.15;letter-spacing:.18em;font-weight:900"></strong></div>
             <button class="pri" id="cpc" type="button">Copiar código</button>
-          </div>
-          <p class="lead">Ou compartilhe o link para chamar outras pessoas.</p>
-          <div class="share">
-            <input
-              id="lk"
-              type="text"
-              readonly
-              aria-label="Link da sala"
-            /><button class="pri" id="cp">Copiar link</button>
           </div>
           <ul id="rp"></ul>
           <div id="hc" hidden>
@@ -1929,6 +1920,11 @@
           </div>
           <aside class="side">
             <div class="act">
+              <div id="jailBox" class="gc" hidden style="width:100%;padding:12px;border-radius:14px;margin-bottom:10px">
+                <b>Você está na prisão!</b>
+                <p class="note" id="jailInfo">Pague o valor do salário para sair agora ou espere 3 rodadas.</p>
+                <button class="pri" id="jpay" type="button">Pagar fiança</button>
+              </div>
               <button class="pri" id="rl">Rolar dados</button
               ><button class="pri" id="by" hidden></button
               ><button class="ghost" id="sk" hidden>Não comprar</button
@@ -2220,7 +2216,6 @@
       function room() {
         const host = R.host == me, ps = plist();
         $('#rc').textContent = code;
-        $('#lk').value = BASE + '#' + code;
         $('#rp').innerHTML = ps.map(([k, p]) => '<li><span class="dot" style="background:' + PC[p.seat % 6] + '"></span><b>' + esc(p.n) + '</b><small>' + (k == R.host ? 'Anfitrião' : p.o != k ? 'Local' : k == me ? 'Você' : '') + '</small>' + (host && k != R.host ? '<button class="x" data-k="' + esc(k) + '" aria-label="Remover ' + esc(p.n) + '">✕</button>' : '<span></span>') + '</li>').join('');
         $$('#rp .x').forEach(b => b.onclick = () => {
           if (supabaseReady && R.st == 'play') rpcKickPlayer(code, me, b.dataset.k);
@@ -2242,11 +2237,6 @@
         $('#wait').textContent = host ? (ps.length < 2 ? 'Chame mais uma pessoa ou adicione um jogador local.' : 'Tudo pronto para começar.') : 'Aguardando o anfitrião iniciar a partida.';
         $('#lv').textContent = host ? 'Encerrar sala' : 'Sair da sala';
       }
-      $('#cp').onclick = async () => {
-        const l = $('#lk');
-        try { await navigator.clipboard.writeText(l.value); toast('Link da sala copiado!'); }
-        catch (e) { l.select(); toast('Selecione e copie o link.'); }
-      };
       $('#cpc').onclick = async () => {
         try { await navigator.clipboard.writeText(code); toast('Código ' + code + ' copiado!'); }
         catch (e) { toast('Código da sala: ' + code); }
@@ -2304,9 +2294,17 @@
       function paint() { const cur = R.ord[R.t], cp = R.pl[cur] || {}, mine = cp.o == me && R.st == 'play', q = B[cp.p || 0];
         $$('.sq').forEach(e => e.style.removeProperty('--o')); for (const k in R.ow) { const o = R.pl[R.ow[k]]; if (o) $('#q' + k).style.setProperty('--o', PC[o.seat % 6]) } tokens(); bld();
         $('#pl').innerHTML = plist().map(([k, p]) => '<li class="' + (k == cur && R.st == 'play' ? 'cur' : '') + (p.a ? '' : ' out') + '"><span class="dot" style="background:' + PC[p.seat % 6] + '"></span><b>' + esc(p.n) + '</b><small>' + (p.a ? R$(p.m) : 'Faliu') + '</small><small>' + Object.values(R.ow).filter(v => v == k).length + ' imóveis</small>' + (R.host == me && R.st == 'play' && k != me && p.a ? '<button class="x" data-k="' + esc(k) + '" aria-label="Remover">✕</button>' : '') + '</li>').join('');
+        const jailed = !!(cp.in_jail || (cp.sk || 0) > 0);
+        $('#jailBox').hidden = !(mine && jailed && R.ph == 'roll');
+        const jailFine = Math.max(0, Number(R.cfg?.salary) || 2000);
+        $('#jailInfo').textContent = 'Sua fiança é igual ao salário por rodada: ' + R$(jailFine) + '. Pague para sair agora ou espere até completar 3 rodadas (' + (cp.jail_turns || 0) + '/3).';
+        $('#jpay').textContent = 'Pagar fiança (' + R$(jailFine) + ')';
+        $('#jpay').disabled = (cp.m || 0) < jailFine || busy;
+        $('#jpay').hidden = !mine || !jailed || R.ph != 'roll';
+        $('#rl').textContent = jailed ? 'Esperar 1 rodada' : 'Rolar dados';
         $('#skp').hidden = !(R.host == me && R.st == 'play' && !mine && !busy); $('#rl').hidden = R.ph == 'buy'; $('#rl').disabled = !(mine && R.ph == 'roll' && !walking && !busy); $('#by').hidden = $('#sk').hidden = !(mine && R.ph == 'buy' && !walking);
         if (!$('#by').hidden) { $('#by').textContent = 'Comprar por ' + R$(q.p); $('#by').disabled = cp.m < q.p; }
-        $('#msg').textContent = R.st == 'over' ? 'Fim de jogo!' : R.ph == 'buy' ? (mine ? 'Comprar ' + q.n + ' por ' + R$(q.p) + '?' : cp.n + ' decide se compra ' + q.n + '.') : (mine ? 'Sua vez, ' + cp.n + '. Role os dados!' : 'Vez de ' + cp.n + '.');
+        $('#msg').textContent = R.st == 'over' ? 'Fim de jogo!' : R.ph == 'buy' ? (mine ? 'Comprar ' + q.n + ' por ' + R$(q.p) + '?' : cp.n + ' decide se compra ' + q.n + '.') : (mine ? (jailed ? 'Você está na prisão. Pague a fiança ou espere sua rodada.' : 'Sua vez, ' + cp.n + '. Role os dados!') : 'Vez de ' + cp.n + '.');
         $('#log').innerHTML = (R.lg || []).map(x => '<li>' + esc(x) + '</li>').join(''); deck(); }
       function deck() { const d = $('#dk'), sc = d.scrollTop; d.innerHTML = '<h3>Imóveis comprados</h3>' + plist().map(([k, p]) => { const h = Object.keys(R.ow).filter(i => R.ow[i] == k).map(Number).sort((a, b) => a - b); return '<section class="pd"><header><span class="dot" style="background:' + PC[p.seat % 6] + '"></span><b>' + esc(p.n) + '</b><small>' + h.length + '</small></header>' + (h.length ? h.map(i => { const q = B[i]; return '<div class="mc" data-c="' + i + '" title="' + q.n + '"><i style="background:' + (q.g ? GC[q.g] : '#5b6b86') + '"></i><span>' + q.n + '</span><em>' + R$(q.p) + '</em>' + rr(i, k, p) + '</div>'; }).join('') : '<p class="note">Nenhum imóvel ainda.</p>') + '</section>'; }).join(''); d.scrollTop = sc; }
       function game() { if (lastEv != null && R.ev.n < lastEv) { dp = {}; tk = {}; lastM = null; lastEv = null; built = 0 } if (!built) build();
@@ -2331,6 +2329,21 @@
       $('#cv').onclick = e => { if (e.target.closest('#cc')) $('#cc').classList.toggle('fl'); else $('#cv').hidden = true; };
       addEventListener('keydown', e => { if (e.key == 'Escape') $('#cv').hidden = true; });
 
+      $('#jpay').onclick = async () => {
+        const cur = R.ord[R.t], p = R.pl[cur];
+        const jailFine = Math.max(0, Number(R.cfg?.salary) || 2000);
+        if (!(p && p.o == me && (p.in_jail || (p.sk || 0) > 0) && p.m >= jailFine && !busy)) return;
+        busy = 1; $('#jpay').disabled = true;
+        try {
+          if (supabaseReady) {
+            await rpcLeaveJail(code, me, 'pay_fine');
+          } else {
+            await W({ pl: { [cur]: { m: p.m - jailFine, in_jail: false, sk: 0, jail_turns: 0 } }, lg: [p.n + ' pagou fiança de ' + R$(jailFine) + ' e saiu da prisão.', ...R.lg].slice(0, 6) });
+          }
+        } catch (e) { toast('Não foi possível pagar a fiança: ' + e.message); }
+        busy = 0; if (R) paint();
+      };
+
       /* Rolar dados - via RPC no servidor (Fase 3) */
       $('#rl').onclick = async () => {
         const cur = R.ord[R.t], p = R.pl[cur];
@@ -2344,8 +2357,12 @@
             const P = { ...p }, lg = [], ow = {}, cash = {}, sal = R.cfg.salary;
             let ph = 'roll', a = 1 + Math.random() * 6 | 0, b = 1 + Math.random() * 6 | 0, ev = R.ev.n + 1;
             let due = 0; const pay = (n, o) => { P.m -= n; if (o) { due = o; cash[o] = R.pl[o].m + n } };
-            if (p.sk > 0) { P.sk--; lg.push(p.n + ' está na Prisão e perde a vez.'); a = R.ev.a; b = R.ev.b; ev = R.ev.n; }
-            else {
+            if (p.in_jail || (p.sk || 0) > 0) {
+              P.in_jail = true; P.jail_turns = (p.jail_turns || 0) + 1; P.sk = 0;
+              if (P.jail_turns >= 3) { P.in_jail = false; P.jail_turns = 0; lg.push(p.n + ' cumpriu 3 rodadas e saiu da prisão.'); }
+              else { lg.push(p.n + ' continua preso (' + P.jail_turns + '/3 rodadas).'); }
+              a = R.ev.a; b = R.ev.b; ev = R.ev.n;
+            } else {
               const s = a + b; lg.push(p.n + ' tirou ' + s + '.');
               if (p.p + s >= 40) { P.m += sal; lg.push(p.n + ' passou pelo Início: +' + R$(sal) + '.'); }
               P.p = (p.p + s) % 40;
@@ -2355,8 +2372,8 @@
                 else if (o != cur) { const r = rent(P.p, o); lg.push(p.n + ' pagou ' + R$(r) + ' de aluguel a ' + R.pl[o].n + '.'); pay(r, o); }
                 else lg.push(p.n + ' parou em um imóvel próprio.');
               } else if (q.t == 'X') { lg.push(p.n + ' pagou ' + R$(q.p) + ' de ' + q.n + '.'); pay(q.p); }
-              else if (q.t == 'G') { P.p = 10; P.sk = 1; lg.push(p.n + ' foi para a Prisão.'); }
-              else if (q.t == 'C') { const c = CARDS[Math.random() * CARDS.length | 0]; lg.push('Sorte ou Revés: ' + c[0]); if (c[1] == 'go') { P.p = 0; P.m += sal } else if (c[1] == 'jail') { P.p = 10; P.sk = 1 } else P.m += c[1]; }
+              else if (q.t == 'G') { P.p = 10; P.sk = 0; P.in_jail = true; P.jail_turns = 0; lg.push(p.n + ' foi para a Prisão.'); }
+              else if (q.t == 'C') { const c = CARDS[Math.random() * CARDS.length | 0]; lg.push('Sorte ou Revés: ' + c[0]); if (c[1] == 'go') { P.p = 0; P.m += sal } else if (c[1] == 'jail') { P.p = 10; P.sk = 0; P.in_jail = true; P.jail_turns = 0 } else P.m += c[1]; }
               else lg.push(p.n + ' parou em ' + q.n + '.');
             }
             const iv = {}; if (P.m < 0) { for (const k in R.ow) if (R.ow[k] == cur && P.m < 0) { const v = Math.floor(B[k].p / 2); P.m += v; ow[k] = ''; iv[k] = 0; lg.push(p.n + ' vendeu ' + B[k].n + ' ao banco: +' + R$(v) + '.'); } }
